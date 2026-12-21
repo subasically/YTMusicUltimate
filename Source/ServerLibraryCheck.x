@@ -397,8 +397,10 @@ static void YTMUSendLibraryResultLog(NSString *queryTitle, NSString *queryArtist
 /// durationSeconds 0 means unknown. When known, the station answers a copy of a very different
 /// length as another version (match_type alternate_version).
 + (void)checkTrackWithTitle:(NSString *)title artist:(NSString *)artist durationSeconds:(double)durationSeconds completion:(void (^)(NSDictionary *result))completion {
-    NSString *requestTitle = YTMUTrimmedStringValue(title) ?: @"";
-    NSString *requestArtist = YTMUTrimmedStringValue(artist) ?: @"";
+    // Uploads drop "/" from the title and artist (see YTMUPopulateFFmpegMetadataFromPlayer), so
+    // ask about the names the upload is stored under: "2023/2024" is stored as "20232024".
+    NSString *requestTitle = YTMUTrimmedStringValue([title stringByReplacingOccurrencesOfString:@"/" withString:@""]) ?: @"";
+    NSString *requestArtist = YTMUTrimmedStringValue([artist stringByReplacingOccurrencesOfString:@"/" withString:@""]) ?: @"";
     NSString *requestKey = [NSString stringWithFormat:@"%@\n%.0f", [self requestKeyForTitle:requestTitle artist:requestArtist], durationSeconds];
 
     if (!pendingLibraryChecks) {
