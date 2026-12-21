@@ -636,7 +636,7 @@ void YTMULogFetchedMetadataSnapshotForPlayer(YTPlayerViewController *playerVC) {
 - (void)downloadCoverImage:(YTPlayerViewController *)playerResponse;
 - (void)saveToServer:(YTPlayerViewController *)playerVC;
 - (NSString *)getURLFromManifest:(NSURL *)manifest;
-- (void)updateServerIndicatorOnView:(UIView *)view withTitle:(NSString *)title artist:(NSString *)artist;
+- (void)updateServerIndicatorOnView:(UIView *)view withTitle:(NSString *)title artist:(NSString *)artist durationSeconds:(double)durationSeconds;
 @end
 
 %hook ELMTouchCommandPropertiesHandler
@@ -672,7 +672,7 @@ void YTMULogFetchedMetadataSnapshotForPlayer(YTPlayerViewController *playerVC) {
         // Recomputing here can briefly disagree with the async check path and
         // makes the badge appear to "reset" on tap.
         if (![playingVC.view viewWithTag:7777]) {
-            [self updateServerIndicatorOnView:playingVC.view withTitle:playerResponse.playerData.videoDetails.title artist:playerResponse.playerData.videoDetails.author];
+            [self updateServerIndicatorOnView:playingVC.view withTitle:playerResponse.playerData.videoDetails.title artist:playerResponse.playerData.videoDetails.author durationSeconds:playerVC.currentVideoTotalMediaTime];
         }
 
         YTMActionSheetController *sheetController = [%c(YTMActionSheetController) musicActionSheetController];
@@ -817,7 +817,7 @@ void YTMULogFetchedMetadataSnapshotForPlayer(YTPlayerViewController *playerVC) {
 }
 
 %new
-- (void)updateServerIndicatorOnView:(UIView *)view withTitle:(NSString *)title artist:(NSString *)artist {
+- (void)updateServerIndicatorOnView:(UIView *)view withTitle:(NSString *)title artist:(NSString *)artist durationSeconds:(double)durationSeconds {
     static NSInteger const INDICATOR_TAG = 7777;
 
     // Remove existing indicator
@@ -847,7 +847,7 @@ void YTMULogFetchedMetadataSnapshotForPlayer(YTPlayerViewController *playerVC) {
         [indicator.heightAnchor constraintEqualToConstant:20]
     ]];
 
-    [ServerLibraryChecker checkTrackWithTitle:title artist:artist completion:^(NSDictionary *result) {
+    [ServerLibraryChecker checkTrackWithTitle:title artist:artist durationSeconds:durationSeconds completion:^(NSDictionary *result) {
         dispatch_async(dispatch_get_main_queue(), ^{
             UILabel *currentIndicator = (UILabel *)[view viewWithTag:INDICATOR_TAG];
             if (![currentIndicator isKindOfClass:[UILabel class]]) {
@@ -857,10 +857,14 @@ void YTMULogFetchedMetadataSnapshotForPlayer(YTPlayerViewController *playerVC) {
             NSString *state = [result[@"state"] isKindOfClass:[NSString class]] ? result[@"state"] : @"";
             BOOL requestSucceeded = [[state lowercaseString] isEqualToString:@"success"];
             BOOL inLibrary = [result[@"exists"] boolValue];
+            NSString *matchType = [result[@"matchType"] isKindOfClass:[NSString class]] ? result[@"matchType"] : @"";
 
             if (!requestSucceeded) {
                 currentIndicator.text = @"  Check failed  ";
                 currentIndicator.textColor = [UIColor systemRedColor];
+            } else if (inLibrary && [matchType isEqualToString:@"alternate_version"]) {
+                currentIndicator.text = @"  ≈ Other version in library  ";
+                currentIndicator.textColor = [UIColor systemYellowColor];
             } else if (inLibrary) {
                 currentIndicator.text = @"  ✓ In library  ";
                 currentIndicator.textColor = [UIColor systemGreenColor];

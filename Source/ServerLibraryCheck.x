@@ -216,6 +216,7 @@ static void YTMUSendLibraryResultLog(NSString *queryTitle, NSString *queryArtist
 
 @interface ServerLibraryChecker : NSObject
 + (void)checkTrackWithTitle:(NSString *)title artist:(NSString *)artist completion:(void (^)(NSDictionary *result))completion;
++ (void)checkTrackWithTitle:(NSString *)title artist:(NSString *)artist durationSeconds:(double)durationSeconds completion:(void (^)(NSDictionary *result))completion;
 @end
 
 @implementation ServerLibraryChecker
@@ -390,9 +391,15 @@ static void YTMUSendLibraryResultLog(NSString *queryTitle, NSString *queryArtist
 }
 
 + (void)checkTrackWithTitle:(NSString *)title artist:(NSString *)artist completion:(void (^)(NSDictionary *result))completion {
+    [self checkTrackWithTitle:title artist:artist durationSeconds:0 completion:completion];
+}
+
+/// durationSeconds 0 means unknown. When known, the station answers a copy of a very different
+/// length as another version (match_type alternate_version).
++ (void)checkTrackWithTitle:(NSString *)title artist:(NSString *)artist durationSeconds:(double)durationSeconds completion:(void (^)(NSDictionary *result))completion {
     NSString *requestTitle = YTMUTrimmedStringValue(title) ?: @"";
     NSString *requestArtist = YTMUTrimmedStringValue(artist) ?: @"";
-    NSString *requestKey = [self requestKeyForTitle:requestTitle artist:requestArtist];
+    NSString *requestKey = [NSString stringWithFormat:@"%@\n%.0f", [self requestKeyForTitle:requestTitle artist:requestArtist], durationSeconds];
 
     if (!pendingLibraryChecks) {
         pendingLibraryChecks = [NSMutableDictionary dictionary];
@@ -420,10 +427,13 @@ static void YTMUSendLibraryResultLog(NSString *queryTitle, NSString *queryArtist
         return;
     }
 
-    NSDictionary *payload = @{
+    NSMutableDictionary *payload = [@{
         @"title": requestTitle,
         @"artist": requestArtist
-    };
+    } mutableCopy];
+    if (durationSeconds > 0) {
+        payload[@"duration_seconds"] = @(round(durationSeconds));
+    }
 
     NSError *jsonError = nil;
     NSData *bodyData = [NSJSONSerialization dataWithJSONObject:payload options:0 error:&jsonError];
@@ -585,11 +595,12 @@ static void YTMUSendLibraryResultLog(NSString *queryTitle, NSString *queryArtist
 
     NSDate *checkStartTime = [NSDate date];
 
-    [ServerLibraryChecker checkTrackWithTitle:title artist:artist completion:^(NSDictionary *result) {
+    [ServerLibraryChecker checkTrackWithTitle:title artist:artist durationSeconds:playerVC.currentVideoTotalMediaTime completion:^(NSDictionary *result) {
         YTMUSendLibraryResultLog(title, artist, result);
 
         BOOL requestSucceeded = [[YTMUSafeString(result[@"state"]) ?: @"" lowercaseString] isEqualToString:@"success"];
         BOOL inLibrary = [result[@"exists"] boolValue];
+        BOOL otherVersion = inLibrary && [YTMUSafeString(result[@"matchType"]) isEqualToString:@"alternate_version"];
         NSTimeInterval elapsed = [[NSDate date] timeIntervalSinceDate:checkStartTime];
         NSTimeInterval minDisplayTime = 1.0;
         NSTimeInterval delay = MAX(0, minDisplayTime - elapsed);
@@ -610,6 +621,9 @@ static void YTMUSendLibraryResultLog(NSString *queryTitle, NSString *queryArtist
             if (!requestSucceeded) {
                 indicator.text = @"  ⚠ Library check failed  ";
                 indicator.textColor = [UIColor systemRedColor];
+            } else if (otherVersion) {
+                indicator.text = @"  ≈ Other version in library  ";
+                indicator.textColor = [UIColor systemYellowColor];
             } else if (inLibrary) {
                 indicator.text = @"  ✓ In library  ";
                 indicator.textColor = [UIColor systemGreenColor];
