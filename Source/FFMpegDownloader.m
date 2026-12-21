@@ -480,6 +480,10 @@
     }
 
     NSMutableData *body = [NSMutableData data];
+    // The YouTube video this song came from, so the station's library check can recognise it.
+    if (self.tempName.length == 11) {
+        [body appendData:[[NSString stringWithFormat:@"--%@\r\nContent-Disposition: form-data; name=\"video_id\"\r\n\r\n%@\r\n", boundary, self.tempName] dataUsingEncoding:NSUTF8StringEncoding]];
+    }
     [body appendData:[[NSString stringWithFormat:@"--%@\r\n", boundary] dataUsingEncoding:NSUTF8StringEncoding]];
     [body appendData:[[NSString stringWithFormat:@"Content-Disposition: form-data; name=\"file\"; filename=\"%@\"\r\n", filename] dataUsingEncoding:NSUTF8StringEncoding]];
     [body appendData:[[NSString stringWithFormat:@"Content-Type: %@\r\n\r\n", contentType] dataUsingEncoding:NSUTF8StringEncoding]];
@@ -533,6 +537,11 @@
             NSDictionary *json = [NSJSONSerialization JSONObjectWithData:data options:0 error:&jsonError];
 
             if (json) {
+                if ([json[@"replaced"] boolValue]) {
+                    completion(YES, @"Replaced the earlier copy");
+                    return;
+                }
+
                 // Check for "File already exists" message
                 NSString *message = json[@"message"];
                 if ([message isEqualToString:@"File already exists"]) {
