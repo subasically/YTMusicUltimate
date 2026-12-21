@@ -684,7 +684,7 @@ void YTMULogFetchedMetadataSnapshotForPlayer(YTPlayerViewController *playerVC) {
             [self downloadAudio:playerVC];
         }]];
 
-        [sheetController addAction:[%c(YTActionSheetAction) actionWithTitle:@"Save to Server" iconImage:[UIImage systemImageNamed:@"icloud.and.arrow.up"] style:0 handler:^ {
+        [sheetController addAction:[%c(YTActionSheetAction) actionWithTitle:@"Send to Radio" iconImage:[UIImage systemImageNamed:@"icloud.and.arrow.up"] style:0 handler:^ {
             [self saveToServer:playerVC];
         }]];
 
